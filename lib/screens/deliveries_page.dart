@@ -1,6 +1,7 @@
 
 import 'dart:ui' as flutter;
 
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:projectx/screens/add_customer_page.dart';
@@ -10,6 +11,10 @@ import '../database/database_helper.dart';
 import '../models/customer_model.dart';
 import '../utils/app_theme.dart';
 import 'dart:async';
+
+import 'package:excel/excel.dart' hide Border;
+import 'dart:typed_data';
+import 'dart:html' as html;
 
 class DeliveriesPage extends StatefulWidget {
   const DeliveriesPage({super.key});
@@ -35,6 +40,8 @@ final ScrollController _scrollController =
 
 bool _loadingMore = false;
 bool _hasMore = true;
+
+bool _exporting = false;
 
 int _offset = 0;
 int _requestId = 0;
@@ -145,6 +152,132 @@ Future<void> _deleteAllCustomers() async {
 );
   }
 }
+
+
+Future<void> _exportExcel() async {
+  if (_exporting) {
+    debugPrint('Export already running - ignored');
+    return;
+  }
+debugPrint(
+  'EXPORT CALL: ${DateTime.now().toIso8601String()} '
+  'WIDGET: ${identityHashCode(this)}',
+);
+  _exporting = true;
+  setState(() {});
+
+  debugPrint('EXPORT FUNCTION CALLED');
+
+  try {
+    final allCustomers =
+        await DatabaseHelper.instance.getAllCustomersForExport();
+
+    if (!mounted) return;
+
+    if (allCustomers.isEmpty) {
+      AppMessage.error(
+        context,
+        'لا توجد بيانات للتصدير',
+      );
+      return;
+    }
+
+    final excel = Excel.createExcel();
+
+    const defaultSheet = 'Sheet1';
+    const sheetName = 'العملاء';
+
+    if (excel.tables.containsKey(defaultSheet)) {
+      excel.rename(defaultSheet, sheetName);
+    }
+
+    final sheet = excel.tables[sheetName]!;
+
+    sheet.appendRow([
+      TextCellValue('رقم الشاسيه'),
+      TextCellValue('رقم الماتور'),
+      TextCellValue('الاسم'),
+      TextCellValue('رقم الموبايل'),
+      TextCellValue('العنوان'),
+      TextCellValue('حالة التسليم'),
+      TextCellValue('تاريخ التسجيل'),
+      TextCellValue('تاريخ التسليم'),
+    ]);
+
+    for (final customer in allCustomers) {
+      sheet.appendRow([
+        TextCellValue(customer.chassisNumber),
+        TextCellValue(customer.engineNumber),
+        TextCellValue(customer.name),
+        TextCellValue(customer.phone),
+        TextCellValue(customer.address),
+        TextCellValue(
+          customer.isDelivered ? 'تم التسليم' : 'لم يتم التسليم',
+        ),
+        TextCellValue(_formatDate(customer.createdAt)),
+        TextCellValue(_formatDate(customer.deliveryDate)),
+      ]);
+    }
+
+    final bytes = excel.encode();
+
+    if (bytes == null || bytes.isEmpty) {
+      throw Exception('Excel generation failed');
+    }
+
+    final blob = html.Blob(
+      [Uint8List.fromList(bytes)],
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+
+    final url = html.Url.createObjectUrlFromBlob(blob);
+
+    final now = DateTime.now();
+final date = DateFormat('yyyy-MM-dd_HH-mm').format(now);
+
+final anchor = html.AnchorElement()
+  ..href = url
+  ..download = 'Customers_$date.xlsx'
+  ..style.display = 'none';
+
+    html.document.body!.append(anchor);
+
+    debugPrint('STARTING SINGLE DOWNLOAD');
+
+    anchor.click();
+
+    anchor.remove();
+
+    Future.delayed(const Duration(seconds: 5), () {
+      html.Url.revokeObjectUrl(url);
+    });
+
+    if (!mounted) return;
+
+    AppMessage.success(
+      context,
+      'تم تصدير ${allCustomers.length} سجل بنجاح',
+    );
+
+  } catch (e, stackTrace) {
+    debugPrint('Excel export error: $e');
+    debugPrintStack(stackTrace: stackTrace);
+
+    if (mounted) {
+      AppMessage.error(
+        context,
+        'حدث خطأ أثناء تصدير Excel',
+      );
+    }
+  } finally {
+    _exporting = false;
+
+    if (mounted) {
+      setState(() {});
+    }
+  }
+}
+
 
 Future<void> _loadCustomers({
   bool reset = false,
@@ -686,6 +819,36 @@ SizedBox(
     style: OutlinedButton.styleFrom(
       foregroundColor: AppTheme.error,
       side: const BorderSide(color: AppTheme.error),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
+    ),
+  ),
+),
+
+const SizedBox(height: 10),
+
+SizedBox(
+  width: double.infinity,
+  height: 46,
+  child: ElevatedButton.icon(
+    onPressed: _exporting ? null : _exportExcel,
+    icon: _exporting
+        ? const SizedBox(
+            width: 19,
+            height: 19,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: Colors.white,
+            ),
+          )
+        : const Icon(Icons.file_download_outlined),
+    label: Text(
+      _exporting ? 'جاري تصدير Excel...' : 'تصدير بيانات Excel',
+    ),
+    style: ElevatedButton.styleFrom(
+      backgroundColor: AppTheme.success,
+      foregroundColor: Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
       ),

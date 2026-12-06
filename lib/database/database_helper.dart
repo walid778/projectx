@@ -279,6 +279,17 @@ Future<int> deleteAllCustomers() async {
   return await db.delete('customers');
 }
 
+// جلب جميع العملاء بدون Pagination
+Future<List<Customer>> getAllCustomersForExport() async {
+  final db = await database;
+
+  final result = await db.query(
+    'customers',
+    orderBy: 'id DESC',
+  );
+
+  return result.map((e) => Customer.fromMap(e)).toList();
+}
   // إغلاق قاعدة البيانات عند الحاجة
   Future<void> close() async {
     final future = _databaseFuture;

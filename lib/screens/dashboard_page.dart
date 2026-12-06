@@ -82,9 +82,9 @@ class DashboardPage extends StatelessWidget {
                 childAspectRatio: 1.15,
                 children: [
                   _StatCard(
-                    title: 'إجمالي الموتوسيكلات',
+                    title: 'إجمالي العملاء',
                     value: val('bikeCount'),
-                    icon: Icons.two_wheeler_rounded,
+                   icon: Icons.people_rounded,
                   ),
                   _StatCard(
                     title: 'الشيتات المصدّرة',
